@@ -41,20 +41,24 @@ jobs:
         run: |
           chmod +x gradlew
           sed -i 's/\r$//' gradlew || true
-          # strip BOM if any
           sed -i '1s/^\xEF\xBB\xBF//' gradlew || true
 
       - name: Prepare signing
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           mkdir -p app/keystore
-          if [ -n "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" | base64 -d > app/keystore/naghl-release.jks
-            cat > signing.properties << PROP
-storeFile=app/keystore/naghl-release.jks
-storePassword=${{ secrets.SIGNING_STORE_PASSWORD }}
-keyAlias=${{ secrets.SIGNING_KEY_ALIAS }}
-keyPassword=${{ secrets.SIGNING_KEY_PASSWORD }}
-PROP
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > app/keystore/naghl-release.jks
+            {
+              echo "storeFile=app/keystore/naghl-release.jks"
+              echo "storePassword=$SIGNING_STORE_PASSWORD"
+              echo "keyAlias=$SIGNING_KEY_ALIAS"
+              echo "keyPassword=$SIGNING_KEY_PASSWORD"
+            } > signing.properties
             echo "Using GitHub Secrets keystore"
           else
             test -f app/keystore/naghl-release.jks
@@ -69,17 +73,23 @@ PROP
           from pathlib import Path
           from collections import Counter
           import re, sys
-          err=0
-          for folder in ["values","values-en","values-ar"]:
-              p=Path(f"app/src/main/res/{folder}/strings.xml")
-              t=p.read_text(encoding="utf-8")
-              names=re.findall(r'name="([^"]+)"', t)
-              dups=[k for k,v in Counter(names).items() if v>1]
+          err = 0
+          for folder in ["values", "values-en", "values-ar"]:
+              p = Path(f"app/src/main/res/{folder}/strings.xml")
+              if not p.exists():
+                  print(f"MISSING {folder}")
+                  err = 1
+                  continue
+              t = p.read_text(encoding="utf-8")
+              names = re.findall(r'name="([^"]+)"', t)
+              dups = [k for k, v in Counter(names).items() if v > 1]
               if dups:
-                  print("DUP", folder, dups); err=1
-              for i,line in enumerate(t.splitlines(),1):
+                  print("DUP", folder, dups)
+                  err = 1
+              for i, line in enumerate(t.splitlines(), 1):
                   if re.search(r'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)', line):
-                      print(f"AMP {folder}:{i}: {line.strip()[:80]}"); err=1
+                      print(f"AMP {folder}:{i}: {line.strip()[:80]}")
+                      err = 1
           sys.exit(err)
           PY
 
