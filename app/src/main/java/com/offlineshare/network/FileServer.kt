@@ -184,15 +184,11 @@ class FileServer(
                         }
                     } else if (path.startsWith("/chat/upload") && method == "POST") {
                         var fileName = "file.bin"
-                        // filename from query or header already in chatFrom - use path query
                         val q = path.substringAfter("?", "")
                         if (q.contains("name=")) {
                             fileName = URLDecoder.decode(q.substringAfter("name=").substringBefore('&'), "UTF-8")
                                 .replace("/", "_").replace("..", "_").take(120)
                         }
-                        val data = bodyBytes.toByteArray(Charsets.ISO_8859_1)
-                        // body was read as String — for binary upload we need raw bytes; use limited text-safe for small files via base note
-                        // For binary: re-read not available. Use base64 body prefix B64:
                         val raw = if (bodyBytes.startsWith("B64:")) {
                             android.util.Base64.decode(bodyBytes.removePrefix("B64:"), android.util.Base64.DEFAULT)
                         } else bodyBytes.toByteArray(Charsets.UTF_8)
@@ -215,10 +211,11 @@ class FileServer(
                         val since = path.substringAfter("since=", "0").substringBefore('&').toLongOrNull() ?: 0L
                         val full = path.contains("full=1")
                         val list = if (full) ChatHub.snapshot() else ChatHub.since(since)
-                        val lines = list.joinToString("
-") { msg ->
-                            val safe = msg.text.replace("|", "/").replace("
-", " ").replace("", " ")
+                        val lines = list.joinToString("\n") { msg ->
+                            val safe = msg.text
+                                .replace("|", "/")
+                                .replace("\n", " ")
+                                .replace("\r", " ")
                             val fn = msg.fileName.replace("|", "_")
                             val ed = if (msg.edited) "1" else "0"
                             "${msg.id}|${msg.timeMs}|${msg.from}|${msg.kind}|${fn}|${ed}|${msg.status}|${safe}"
