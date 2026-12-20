@@ -30,6 +30,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -283,11 +285,13 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
             var done = 0
             for (group in batch) {
                 if (cancelRequested || !isActive) break
-                val results = group.map { f ->
-                    kotlinx.coroutines.async(Dispatchers.IO) {
-                        runDownload(address, f.name, false)
-                    }
-                }.map { it.await() }
+                val results = coroutineScope {
+                    group.map { f ->
+                        async(Dispatchers.IO) {
+                            runDownload(address, f.name, false)
+                        }
+                    }.map { it.await() }
+                }
                 ok += results.count { it }
                 done += group.size
                 binding.tvStatus.text = getString(R.string.download_batch_progress, done, files.size, ok)
@@ -318,7 +322,7 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
                     pin = sessionPin,
                     pairingCode = sessionCode,
                     resume = true,
-                    shouldCancel = { cancelRequested || !isActive }
+                    shouldCancel = { cancelRequested || !currentCoroutineContext().isActive }
                 ) { info ->
                     runOnUiThread {
                         binding.progress.progress = info.percent
