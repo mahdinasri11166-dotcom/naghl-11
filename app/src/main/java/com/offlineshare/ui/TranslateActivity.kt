@@ -98,14 +98,9 @@ class TranslateActivity : BaseActivity() {
         val labels = languages.map { it.label }
         spFrom.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
         spTo.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels.filter { it != getString(R.string.tr_lang_auto) })
-        // default: auto → fa or en based on app lang
         val savedFrom = Prefs.getTranslateFrom(this)
         val fromIdx = languages.indexOfFirst { it.code == savedFrom }.coerceAtLeast(0)
         spFrom.setSelection(fromIdx)
-        val toDefault = languages.indexOfFirst { it.code == "en" }.coerceAtLeast(1)
-        // spTo list without auto — index 0 is fa
-        spTo.setSelection(1) // English in filtered list roughly
-        // Better: set by code
         val toCodes = languages.filter { it.code != "auto" }
         val savedTo = Prefs.getTranslateTo(this)
         val toIdxSaved = toCodes.indexOfFirst { it.code == savedTo }.let { if (it >= 0) it else toCodes.indexOfFirst { c -> c.code == "en" } }.coerceAtLeast(0)
@@ -282,7 +277,6 @@ class TranslateActivity : BaseActivity() {
             Toast.makeText(this, R.string.translate_swap_auto, Toast.LENGTH_SHORT).show()
             return
         }
-        // set from spinner to `to`
         val fromIdx = languages.indexOfFirst { it.code == to }.coerceAtLeast(0)
         spFrom.setSelection(fromIdx)
         val toList = languages.filter { it.code != "auto" }
@@ -345,7 +339,14 @@ class TranslateActivity : BaseActivity() {
                 tvStatus.text = ""
                 throw e
             } catch (e: Exception) {
-                val root = generateSequence(e) { it.cause }.mapNotNull { it.message }.firstOrNull()
+                // Safely walk the cause chain to find the root cause message
+                var rootCause: Throwable? = e
+                var guard = 0
+                while (rootCause?.cause != null && rootCause.cause !== rootCause && guard < 32) {
+                    rootCause = rootCause.cause
+                    guard++
+                }
+                val root = rootCause?.message
                 val msg = when {
                     root == "no_internet" || e.message == "no_internet" -> getString(R.string.translate_no_net)
                     root == "timeout" || e.message == "timeout" -> getString(R.string.translate_timeout)
