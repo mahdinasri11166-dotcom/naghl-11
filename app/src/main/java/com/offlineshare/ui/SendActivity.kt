@@ -377,7 +377,7 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
         pollClientsJob?.cancel()
         val addr = address ?: TransferService.currentAddress ?: return
         pollClientsJob = lifecycleScope.launch {
-            while (kotlinx.coroutines.isActive && TransferService.isRunning) {
+            while (isActive && TransferService.isRunning) {
                 try {
                     val info = withContext(Dispatchers.IO) {
                         com.offlineshare.network.FileClient.getInfo(addr)
@@ -398,7 +398,7 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
                             " · " + getString(R.string.clients_connected, clients)
                     }
                 } catch (_: Exception) {}
-                kotlinx.coroutines.delay(2000)
+                delay(2000)
             }
         }
     }
@@ -536,7 +536,7 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
     private fun startSpeedTicker() {
         speedTickerJob?.cancel()
         speedTickerJob = lifecycleScope.launch {
-            while (kotlinx.coroutines.isActive && com.offlineshare.network.TransferService.isRunning) {
+            while (isActive && com.offlineshare.network.TransferService.isRunning) {
                 val sp = TransferStats.lastSpeedBps
                 val avg = TransferStats.avgSpeedBps()
                 val total = TransferStats.sessionBytes()
@@ -549,7 +549,7 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
                 try {
                     binding.tvStatus.text = line
                 } catch (_: Exception) {}
-                kotlinx.coroutines.delay(500)
+                delay(500)
             }
         }
     }
