@@ -264,7 +264,6 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
         downloadJob = lifecycleScope.launch {
             val ok = runDownload(address, fileName)
             if (!ok && sessionPin.isEmpty()) {
-                // maybe encrypted — ask pin and retry
                 askPin {
                     downloadJob = lifecycleScope.launch { runDownload(address, fileName) }
                 }
@@ -280,7 +279,6 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
         downloadJob = lifecycleScope.launch {
             val files = remoteFiles.toList()
             var ok = 0
-            // ShareIt-like: up to 2 parallel downloads
             val batch = files.chunked(2)
             var done = 0
             for (group in batch) {
@@ -314,6 +312,7 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
         return try {
             val safeName = fileName.removeSuffix(".enc").replace('/', '_').replace('\\', '_')
             val destFile = resolveDestFile(safeName)
+            val currentJob = currentCoroutineContext()[Job]
 
             FileClient.downloadAsync(
                     baseAddress = address,
@@ -322,7 +321,7 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
                     pin = sessionPin,
                     pairingCode = sessionCode,
                     resume = true,
-                    shouldCancel = { cancelRequested || !currentCoroutineContext().isActive }
+                    shouldCancel = { cancelRequested || currentJob?.isActive == false }
                 ) { info ->
                     runOnUiThread {
                         binding.progress.progress = info.percent
@@ -342,7 +341,6 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
             lastDownloadName = fileName
             lastDownloadAddress = address
             if (cancelRequested) {
-                // keep partial file for later resume — do not delete
                 binding.tvStatus.text = getString(R.string.download_paused)
                 binding.btnCancel.text = getString(R.string.download_resume)
                 false
@@ -374,7 +372,6 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
             }
             false
         } finally {
-            // Keep cancel/resume button visible when paused or interrupted
             val resumeMode = binding.btnCancel.text?.toString() == getString(R.string.download_resume)
             if (!resumeMode) {
                 binding.progress.visibility = View.GONE
@@ -461,7 +458,6 @@ class ReceiveActivity : BaseActivity(), WifiDirectHelper.Listener {
             return
         }
         binding.tvStatus.text = getString(R.string.looking_for_code)
-        // ensure scanner running
         if (lanScanner == null) startLanScan()
         binding.root.postDelayed({
             val peer = lanScanner?.findByCode(code)
