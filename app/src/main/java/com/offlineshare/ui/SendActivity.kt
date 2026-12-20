@@ -127,7 +127,6 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivitySendBinding.inflate(layoutInflater)
-        // filled after setContentView
         setContentView(binding.root)
         binding.tvSendDeviceName.text = Prefs.getDeviceName(this)
         binding.imgSendAvatar.setImageBitmap(AvatarHelper.loadAvatar(this, 128))
@@ -146,13 +145,23 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
         binding.btnSaveQr.setOnClickListener { saveQrToGallery() }
 
         binding.toolbar.setNavigationOnClickListener { finish() }
-        showWifiHintIfNeeded()
+
+        // WiFi security check
         when (WifiSecurity.assess(this)) {
             WifiSecurity.Risk.PUBLIC_LIKE ->
                 Toast.makeText(this, R.string.wifi_sec_public, Toast.LENGTH_LONG).show()
             WifiSecurity.Risk.HOTSPOT ->
                 Toast.makeText(this, R.string.wifi_sec_hotspot, Toast.LENGTH_SHORT).show()
             else -> {}
+        }
+        // First-run WiFi hint dialog
+        if (!Prefs.isWifiHintShown(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.wifi_hint_title)
+                .setMessage(R.string.wifi_hint_body)
+                .setPositiveButton(android.R.string.ok) { _, _ -> Prefs.setWifiHintShown(this) }
+                .setCancelable(false)
+                .show()
         }
 
         // Show current metadata policy from Settings
@@ -280,7 +289,6 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
             wifiDirect = WifiDirectHelper(this, this)
             wifiDirect?.start()
         }
-        // Become Group Owner so receiver can join
         wifiDirect?.createGroup()
         Toast.makeText(this, R.string.toast_wifi_direct_creating, Toast.LENGTH_SHORT).show()
     }
@@ -374,7 +382,6 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
                     val info = withContext(Dispatchers.IO) {
                         com.offlineshare.network.FileClient.getInfo(addr)
                     }
-                    // ServerInfo may not have clients - parse from raw if needed
                 } catch (_: Exception) {}
                 try {
                     val raw = withContext(Dispatchers.IO) {
@@ -421,14 +428,12 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
 
     // --- WifiDirectHelper.Listener ---
     override fun onPeersChanged(peers: List<WifiP2pDevice>) {
-        // Sender mainly creates group; peers list is more for receiver
     }
 
     override fun onConnected(isGroupOwner: Boolean, hostAddress: String?) {
         if (isGroupOwner) {
-            // Prefer reported GO address; fallback to NetworkUtils
             lifecycleScope.launch {
-                delay(800) // wait for interface to get IP
+                delay(800)
                 val ip = hostAddress
                     ?: withContext(Dispatchers.IO) { NetworkUtils.getLocalIpAddress() }
                 if (ip != null) {
@@ -526,23 +531,6 @@ class SendActivity : BaseActivity(), WifiDirectHelper.Listener {
         pollClientsJob?.cancel()
         wifiDirect?.stop()
         super.onDestroy()
-    }
-
-    private fun showWifiHintIfNeeded()
-        when (WifiSecurity.assess(this)) {
-            WifiSecurity.Risk.PUBLIC_LIKE ->
-                Toast.makeText(this, R.string.wifi_sec_public, Toast.LENGTH_LONG).show()
-            WifiSecurity.Risk.HOTSPOT ->
-                Toast.makeText(this, R.string.wifi_sec_hotspot, Toast.LENGTH_SHORT).show()
-            else -> {}
-        } {
-        if (Prefs.isWifiHintShown(this)) return
-        android.app.AlertDialog.Builder(this)
-            .setTitle(R.string.wifi_hint_title)
-            .setMessage(R.string.wifi_hint_body)
-            .setPositiveButton(android.R.string.ok) { _, _ -> Prefs.setWifiHintShown(this) }
-            .setCancelable(false)
-            .show()
     }
 
     private fun startSpeedTicker() {
