@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -47,7 +49,7 @@ android {
 
 
     // Release signing: signing.properties or env SIGNING_*
-    val signingProps = java.util.Properties().apply {
+    val signingProps = Properties().apply {
         val f = rootProject.file("signing.properties")
         if (f.exists()) f.inputStream().use { load(it) }
     }
